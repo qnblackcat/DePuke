@@ -12,12 +12,15 @@
 // Preferences
 @property (nonatomic, assign) BOOL enabled;
 @property (nonatomic, assign) CGFloat sensitivity;
-@property (nonatomic, assign) CGFloat dotSize;
+// 0 Small (8 pt), 1 Default (12 pt), 2 Larger (16 pt).
+@property (nonatomic, assign) NSInteger dotSizeMode;
+@property (nonatomic, assign) BOOL moreDots;
 @property (nonatomic, assign) CGFloat dotAlpha;
+// iOS 27 Color: 0 grayscale, 1 red, 2 orange, 3 yellow, 4 green, 5 blue, 6 purple.
+@property (nonatomic, assign) NSInteger dotTint;
 @property (nonatomic, assign) CGFloat smoothingAlpha;   // input LPF cutoff = smoothingAlpha * 10 Hz
 @property (nonatomic, assign) CGFloat maxSpeed;         // max dot speed (pt/s)
 @property (nonatomic, assign) BOOL autoDetect;
-@property (nonatomic, assign) NSInteger themeMode;
 
 + (instancetype)sharedInstance;
 

@@ -47,12 +47,13 @@ static const char *const kScreenBlankedNotification = "com.apple.springboard.has
     if (self) {
         _enabled = YES;
         _sensitivity = 1.0;
-        _dotSize = 12.0;
-        _dotAlpha = 0.8;
+        _dotSizeMode = 1;
+        _moreDots = NO;
+        _dotAlpha = 0.85;
+        _dotTint = 0;
         _smoothingAlpha = 0.4;
         _maxSpeed = 300.0;
         _autoDetect = NO;
-        _themeMode = 0;
         _isAutomotive = NO;
         _lastFrameTimestamp = 0;
         
@@ -120,11 +121,16 @@ static const char *const kScreenBlankedNotification = "com.apple.springboard.has
     }
     
     self.overlayWindow = [[DePukeOverlayWindow alloc] initWithWindowScene:activeScene];
-    [self.overlayWindow configureDotsWithSize:self.dotSize
-                                        alpha:self.dotAlpha
-                                    themeMode:self.themeMode];
+    [self applyAppearance];
     
     [self updateOverlayVisibility];
+}
+
+- (void)applyAppearance {
+    [self.overlayWindow configureDotsWithSizeMode:self.dotSizeMode
+                                         moreDots:self.moreDots
+                                            alpha:self.dotAlpha
+                                          dotTint:self.dotTint];
 }
 
 - (void)loadPreferences {
@@ -140,11 +146,20 @@ static const char *const kScreenBlankedNotification = "com.apple.springboard.has
     id sensVal = prefs[kDePukeSensitivityKey];
     self.sensitivity = sensVal ? [sensVal doubleValue] : 1.0;
     
-    id sizeVal = prefs[kDePukeDotSizeKey];
-    self.dotSize = sizeVal ? [sizeVal doubleValue] : 12.0;
+    // kDotSizeMode replaced the Larger Dots switch; fall back to it if set.
+    id sizeModeVal = prefs[kDePukeDotSizeModeKey];
+    if (sizeModeVal) {
+        self.dotSizeMode = MAX(0, MIN(2, [sizeModeVal integerValue]));
+    } else {
+        self.dotSizeMode = [prefs[kDePukeLargerDotsKey] boolValue] ? 2 : 1;
+    }
+    self.moreDots = [prefs[kDePukeMoreDotsKey] boolValue];
+    
+    id tintVal = prefs[kDePukeDotTintKey];
+    self.dotTint = tintVal ? MAX(0, MIN(6, [tintVal integerValue])) : 0;
     
     id alphaVal = prefs[kDePukeDotAlphaKey];
-    self.dotAlpha = alphaVal ? [alphaVal doubleValue] : 0.8;
+    self.dotAlpha = alphaVal ? [alphaVal doubleValue] : 0.85;
     
     id smoothVal = prefs[kDePukeSmoothingKey];
     self.smoothingAlpha = smoothVal ? [smoothVal doubleValue] : 0.4;
@@ -155,13 +170,8 @@ static const char *const kScreenBlankedNotification = "com.apple.springboard.has
     id maxSpeedVal = prefs[kDePukeMaxSpeedKey];
     self.maxSpeed = maxSpeedVal ? [maxSpeedVal doubleValue] : 300.0;
     
-    id themeVal = prefs[kDePukeThemeModeKey];
-    self.themeMode = themeVal ? [themeVal integerValue] : 0;
-    
     if (self.overlayWindow) {
-        [self.overlayWindow configureDotsWithSize:self.dotSize
-                                            alpha:self.dotAlpha
-                                        themeMode:self.themeMode];
+        [self applyAppearance];
     }
     
     [self applyModelSettings];

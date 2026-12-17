@@ -6,7 +6,7 @@ include $(THEOS)/makefiles/common.mk
 
 TWEAK_NAME = DePuke
 
-DePuke_FILES = Tweak.x DePukeManager.m DePukeOverlayWindow.m DePukeMotionModel.m
+DePuke_FILES = $(wildcard *.x) $(wildcard *.m)
 DePuke_CFLAGS = -fobjc-arc -I. -Wall
 DePuke_FRAMEWORKS = UIKit CoreGraphics CoreMotion QuartzCore CoreLocation
 

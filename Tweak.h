@@ -48,12 +48,14 @@ static inline void DePukeResetPreferences(void) {
 // Preference Keys
 static NSString * const kDePukeEnabledKey      = @"kEnabled";
 static NSString * const kDePukeSensitivityKey  = @"kSensitivity";
-static NSString * const kDePukeDotSizeKey      = @"kDotSize";
+static NSString * const kDePukeDotSizeModeKey  = @"kDotSizeMode"; // 0 Small, 1 Default, 2 Larger
+static NSString * const kDePukeLargerDotsKey   = @"kLargerDots";   // old switch, read once for migration
+static NSString * const kDePukeMoreDotsKey     = @"kMoreDots";
+static NSString * const kDePukeDotTintKey      = @"kDotTint";
 static NSString * const kDePukeDotAlphaKey     = @"kDotAlpha";
 static NSString * const kDePukeSmoothingKey    = @"kSmoothing";
 static NSString * const kDePukeAutoDetectKey   = @"kAutoDetect";
 static NSString * const kDePukeMaxSpeedKey     = @"kMaxSpeed";
-static NSString * const kDePukeThemeModeKey    = @"kThemeMode";
 
 // Forward Declarations for SpringBoard
 @interface SpringBoard : UIApplication

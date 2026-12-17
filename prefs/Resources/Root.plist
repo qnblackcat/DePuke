@@ -50,30 +50,71 @@
             <string>com.dnullptr.depuke/ReloadPrefs</string>
         </dict>
 
-        <!-- Appearance Section: hidden for now. Dots take their color from the
-             content behind them (iOS 18 backdrop), so the fixed themes only apply to
-             the solid-color fallback. kThemeMode and applyTheme: stay in the code for
-             future visual styles (iOS 26).
+        <!-- Appearance: mirrors iOS 27 Customize Appearance (RESEARCH.md section 9). -->
         <dict>
             <key>cell</key>
             <string>PSGroupCell</string>
             <key>label</key>
-            <string>Visual Theme</string>
+            <string>Color</string>
+            <key>footerText</key>
+            <string>Color saturation automatically adjusts to keep contrast with the content behind each dot.</string>
         </dict>
         <dict>
             <key>cell</key>
-            <string>PSSegmentCell</string>
+            <string>PSLinkListCell</string>
+            <key>detail</key>
+            <string>PSListItemsController</string>
             <key>default</key>
             <integer>0</integer>
             <key>defaults</key>
             <string>com.dnullptr.depuke</string>
             <key>key</key>
-            <string>kThemeMode</string>
+            <string>kDotTint</string>
+            <key>label</key>
+            <string>Color</string>
             <key>validTitles</key>
             <array>
-                <string>Dark (iOS 18)</string>
-                <string>Light</string>
-                <string>Cyan Glow</string>
+                <string>Grayscale</string>
+                <string>Red</string>
+                <string>Orange</string>
+                <string>Yellow</string>
+                <string>Green</string>
+                <string>Blue</string>
+                <string>Purple</string>
+            </array>
+            <key>validValues</key>
+            <array>
+                <integer>0</integer>
+                <integer>1</integer>
+                <integer>2</integer>
+                <integer>3</integer>
+                <integer>4</integer>
+                <integer>5</integer>
+                <integer>6</integer>
+            </array>
+            <key>PostNotification</key>
+            <string>com.dnullptr.depuke/ReloadPrefs</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSGroupCell</string>
+            <key>label</key>
+            <string>Visibility</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSSegmentCell</string>
+            <key>default</key>
+            <integer>1</integer>
+            <key>defaults</key>
+            <string>com.dnullptr.depuke</string>
+            <key>key</key>
+            <string>kDotSizeMode</string>
+            <key>validTitles</key>
+            <array>
+                <string>Small</string>
+                <string>Default</string>
+                <string>Larger</string>
             </array>
             <key>validValues</key>
             <array>
@@ -84,34 +125,23 @@
             <key>PostNotification</key>
             <string>com.dnullptr.depuke/ReloadPrefs</string>
         </dict>
-        -->
         <dict>
             <key>cell</key>
-            <string>PSGroupCell</string>
-            <key>label</key>
-            <string>Dot Size (Points)</string>
-        </dict>
-        <dict>
-            <key>cell</key>
-            <string>PSSliderCell</string>
+            <string>PSSwitchCell</string>
             <key>default</key>
-            <real>12.0</real>
+            <false/>
             <key>defaults</key>
             <string>com.dnullptr.depuke</string>
             <key>key</key>
-            <string>kDotSize</string>
-            <key>min</key>
-            <real>4.0</real>
-            <key>max</key>
-            <real>20.0</real>
-            <key>showValue</key>
-            <true/>
+            <string>kMoreDots</string>
+            <key>label</key>
+            <string>More Dots</string>
             <key>PostNotification</key>
             <string>com.dnullptr.depuke/ReloadPrefs</string>
         </dict>
         <dict>
             <key>cell</key>
-            <string>PSGroupCell</string>
+            <string>PSStaticTextCell</string>
             <key>label</key>
             <string>Opacity</string>
         </dict>
@@ -119,7 +149,7 @@
             <key>cell</key>
             <string>PSSliderCell</string>
             <key>default</key>
-            <real>0.8</real>
+            <real>0.85</real>
             <key>defaults</key>
             <string>com.dnullptr.depuke</string>
             <key>key</key>
@@ -134,10 +164,20 @@
             <string>com.dnullptr.depuke/ReloadPrefs</string>
         </dict>
 
-        <!-- Physics & Sensitivity -->
+        <!-- Motion -->
         <dict>
             <key>cell</key>
             <string>PSGroupCell</string>
+            <key>label</key>
+            <string>Motion</string>
+            <key>footerText</key>
+            <string>Sensitivity scales the measured G-force
+
+Responsiveness sets the input low-pass cutoff (value x 10 Hz): higher reacts faster, lower filters more road vibration.</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSStaticTextCell</string>
             <key>label</key>
             <string>Sensitivity (G-Force Gain)</string>
         </dict>
@@ -161,11 +201,9 @@
         </dict>
         <dict>
             <key>cell</key>
-            <string>PSGroupCell</string>
+            <string>PSStaticTextCell</string>
             <key>label</key>
             <string>Responsiveness (LPF Cutoff)</string>
-            <key>footerText</key>
-            <string>Input low-pass cutoff = value x 10 Hz. Higher reacts faster; lower filters more road vibration. iOS 18 uses 0.4 (4 Hz).</string>
         </dict>
         <dict>
             <key>cell</key>
@@ -187,11 +225,9 @@
         </dict>
         <dict>
             <key>cell</key>
-            <string>PSGroupCell</string>
+            <string>PSStaticTextCell</string>
             <key>label</key>
             <string>Maximum Dot Speed (Points/s)</string>
-            <key>footerText</key>
-            <string>Dots scroll with the vehicle motion and wrap around inside their edge grid, like iOS 18.</string>
         </dict>
         <dict>
             <key>cell</key>

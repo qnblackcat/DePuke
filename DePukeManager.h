@@ -13,10 +13,9 @@
 @property (nonatomic, assign) BOOL enabled;
 @property (nonatomic, assign) CGFloat sensitivity;
 @property (nonatomic, assign) CGFloat dotSize;
-@property (nonatomic, assign) NSInteger dotCount;
 @property (nonatomic, assign) CGFloat dotAlpha;
-@property (nonatomic, assign) CGFloat smoothingAlpha;
-@property (nonatomic, assign) CGFloat maxOffset;
+@property (nonatomic, assign) CGFloat smoothingAlpha;   // input LPF cutoff = smoothingAlpha * 10 Hz
+@property (nonatomic, assign) CGFloat maxSpeed;         // max dot speed (pt/s)
 @property (nonatomic, assign) BOOL autoDetect;
 @property (nonatomic, assign) NSInteger themeMode;
 

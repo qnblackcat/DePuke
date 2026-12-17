@@ -22,6 +22,7 @@ static void ReloadPreferencesNotificationCallback(CFNotificationCenterRef center
 %end
 
 %ctor {
+    %init;
     @autoreleasepool {
         // Register Darwin notification listener for live preference reloading without respring
         CFNotificationCenterAddObserver(

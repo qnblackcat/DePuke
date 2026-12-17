@@ -1,18 +1,33 @@
 #import "DePukeManager.h"
+#import "DePukeMotionModel.h"
 #import "Tweak.h"
 
+// Dot speed per G of processed cue. Apple: position += 60 * dt * 12 * value
+// (15 instead of 12 on iPad), see RESEARCH.md section 4.
+static const CGFloat kDotSpeedPerGPhone = 60.0 * 12.0;
+static const CGFloat kDotSpeedPerGPad   = 60.0 * 15.0;
+static const CFTimeInterval kMaxFrameDt = 0.1;
+// Posted by SpringBoard when the display turns off / on (state 1 / 0).
+static const char *const kScreenBlankedNotification = "com.apple.springboard.hasBlankedScreen";
+
+@interface UIApplication (DePukeSpringBoard)
+- (long long)activeInterfaceOrientation;
+@end
+
 @interface DePukeManager () {
-    CGPoint _filteredOffset;
-    CGPoint _currentVelocity;
+    CFTimeInterval _lastFrameTimestamp;
+    int _screenBlankedToken;
 }
 
 @property (nonatomic, strong, readwrite) DePukeOverlayWindow *overlayWindow;
 @property (nonatomic, strong) CMMotionManager *motionManager;
+@property (nonatomic, strong) DePukeMotionModel *motionModel;
 @property (nonatomic, strong) CMMotionActivityManager *activityManager;
 @property (nonatomic, strong) NSOperationQueue *activityQueue;
 @property (nonatomic, strong) CADisplayLink *displayLink;
 @property (nonatomic, assign) BOOL isAutomotive;
 @property (nonatomic, assign) BOOL isUpdatingMotion;
+@property (nonatomic, assign) BOOL screenBlanked;
 
 @end
 
@@ -32,19 +47,21 @@
     if (self) {
         _enabled = YES;
         _sensitivity = 1.0;
-        _dotSize = 8.0;
-        _dotCount = 8;
-        _dotAlpha = 0.75;
-        _smoothingAlpha = 0.15;
-        _maxOffset = 40.0;
+        _dotSize = 12.0;
+        _dotAlpha = 0.8;
+        _smoothingAlpha = 0.4;
+        _maxSpeed = 300.0;
         _autoDetect = NO;
         _themeMode = 0;
         _isAutomotive = NO;
-        _filteredOffset = CGPointZero;
-        _currentVelocity = CGPointZero;
+        _lastFrameTimestamp = 0;
         
         _motionManager = [[CMMotionManager alloc] init];
-        _motionManager.deviceMotionUpdateInterval = 1.0 / 60.0;
+        // Apple processes samples down to dt = 8 ms; 100 Hz keeps us close.
+        _motionManager.deviceMotionUpdateInterval = 1.0 / 100.0;
+        
+        _motionModel = [[DePukeMotionModel alloc] init];
+        [self applyModelSettings];
         
         if ([CMMotionActivityManager isActivityAvailable]) {
             _activityManager = [[CMMotionActivityManager alloc] init];
@@ -52,34 +69,58 @@
             _activityQueue.maxConcurrentOperationCount = 1;
             _activityQueue.qualityOfService = NSQualityOfServiceBackground;
         }
+        
+        [self observeScreenBlanking];
     }
     return self;
+}
+
+// Battery: CoreMotion at 100 Hz and the display link stop while the display
+// is off, and start again (from rest) when it comes back on.
+- (void)observeScreenBlanking {
+    _screenBlankedToken = NOTIFY_TOKEN_INVALID;
+    __weak typeof(self) weakSelf = self;
+    uint32_t status = notify_register_dispatch(kScreenBlankedNotification, &_screenBlankedToken, dispatch_get_main_queue(), ^(int token) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf) return;
+        uint64_t state = 0;
+        notify_get_state(token, &state);
+        BOOL blanked = state != 0;
+        if (blanked == strongSelf.screenBlanked) return;
+        strongSelf.screenBlanked = blanked;
+        // Before setupOverlay there is nothing to start or stop yet.
+        if (strongSelf.overlayWindow) {
+            [strongSelf updateOverlayVisibility];
+        }
+    });
+    if (status == NOTIFY_STATUS_OK) {
+        uint64_t state = 0;
+        notify_get_state(_screenBlankedToken, &state);
+        _screenBlanked = state != 0;
+    }
 }
 
 - (void)setupOverlay {
     if (self.overlayWindow) return;
     
     UIWindowScene *activeScene = nil;
-    if (@available(iOS 13.0, *)) {
+    for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
+        if ([scene isKindOfClass:[UIWindowScene class]] && scene.activationState == UISceneActivationStateForegroundActive) {
+            activeScene = (UIWindowScene *)scene;
+            break;
+        }
+    }
+    if (!activeScene) {
         for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
-            if ([scene isKindOfClass:[UIWindowScene class]] && scene.activationState == UISceneActivationStateForegroundActive) {
+            if ([scene isKindOfClass:[UIWindowScene class]]) {
                 activeScene = (UIWindowScene *)scene;
                 break;
-            }
-        }
-        if (!activeScene) {
-            for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
-                if ([scene isKindOfClass:[UIWindowScene class]]) {
-                    activeScene = (UIWindowScene *)scene;
-                    break;
-                }
             }
         }
     }
     
     self.overlayWindow = [[DePukeOverlayWindow alloc] initWithWindowScene:activeScene];
-    [self.overlayWindow configureDotsWithCount:self.dotCount
-                                         size:self.dotSize
+    [self.overlayWindow configureDotsWithSize:self.dotSize
                                         alpha:self.dotAlpha
                                     themeMode:self.themeMode];
     
@@ -87,47 +128,53 @@
 }
 
 - (void)loadPreferences {
-    NSString *path = DePukePreferencePath();
-    NSDictionary *prefs = [NSDictionary dictionaryWithContentsOfFile:path];
+    // A reload notification can arrive before SpringBoard finished launching;
+    // setupOverlay is followed by loadPreferences, so just wait for that.
+    if (!self.overlayWindow) return;
     
-    if (prefs) {
-        id enabledVal = prefs[kDePukeEnabledKey];
-        self.enabled = enabledVal ? [enabledVal boolValue] : YES;
-        
-        id sensVal = prefs[kDePukeSensitivityKey];
-        self.sensitivity = sensVal ? [sensVal doubleValue] : 1.0;
-        
-        id sizeVal = prefs[kDePukeDotSizeKey];
-        self.dotSize = sizeVal ? [sizeVal doubleValue] : 8.0;
-        
-        id countVal = prefs[kDePukeDotCountKey];
-        self.dotCount = countVal ? [countVal integerValue] : 8;
-        
-        id alphaVal = prefs[kDePukeDotAlphaKey];
-        self.dotAlpha = alphaVal ? [alphaVal doubleValue] : 0.75;
-        
-        id smoothVal = prefs[kDePukeSmoothingKey];
-        self.smoothingAlpha = smoothVal ? [smoothVal doubleValue] : 0.15;
-        
-        id autoVal = prefs[kDePukeAutoDetectKey];
-        self.autoDetect = autoVal ? [autoVal boolValue] : NO;
-        
-        id maxOffsetVal = prefs[kDePukeMaxOffsetKey];
-        self.maxOffset = maxOffsetVal ? [maxOffsetVal doubleValue] : 40.0;
-        
-        id themeVal = prefs[kDePukeThemeModeKey];
-        self.themeMode = themeVal ? [themeVal integerValue] : 0;
-    }
+    NSDictionary *prefs = DePukeCopyPreferences();
+    
+    id enabledVal = prefs[kDePukeEnabledKey];
+    self.enabled = enabledVal ? [enabledVal boolValue] : YES;
+    
+    id sensVal = prefs[kDePukeSensitivityKey];
+    self.sensitivity = sensVal ? [sensVal doubleValue] : 1.0;
+    
+    id sizeVal = prefs[kDePukeDotSizeKey];
+    self.dotSize = sizeVal ? [sizeVal doubleValue] : 12.0;
+    
+    id alphaVal = prefs[kDePukeDotAlphaKey];
+    self.dotAlpha = alphaVal ? [alphaVal doubleValue] : 0.8;
+    
+    id smoothVal = prefs[kDePukeSmoothingKey];
+    self.smoothingAlpha = smoothVal ? [smoothVal doubleValue] : 0.4;
+    
+    id autoVal = prefs[kDePukeAutoDetectKey];
+    self.autoDetect = autoVal ? [autoVal boolValue] : NO;
+    
+    id maxSpeedVal = prefs[kDePukeMaxSpeedKey];
+    self.maxSpeed = maxSpeedVal ? [maxSpeedVal doubleValue] : 300.0;
+    
+    id themeVal = prefs[kDePukeThemeModeKey];
+    self.themeMode = themeVal ? [themeVal integerValue] : 0;
     
     if (self.overlayWindow) {
-        [self.overlayWindow configureDotsWithCount:self.dotCount
-                                             size:self.dotSize
+        [self.overlayWindow configureDotsWithSize:self.dotSize
                                             alpha:self.dotAlpha
                                         themeMode:self.themeMode];
     }
     
+    [self applyModelSettings];
     [self updateOverlayVisibility];
     [self configureActivityTracking];
+}
+
+- (void)applyModelSettings {
+    // kSmoothing keeps its old direction: higher value = more responsive.
+    // 0.02 .. 0.50 maps to a 0.2 .. 5 Hz input cutoff (default 0.4 -> 4 Hz, as iOS 18).
+    CGFloat smoothing = MAX(0.02, MIN(0.5, self.smoothingAlpha));
+    self.motionModel.inputCutoffHz = smoothing * 10.0;
+    self.motionModel.sensitivity = self.sensitivity;
 }
 
 - (void)configureActivityTracking {
@@ -151,6 +198,9 @@
     if (self.autoDetect) {
         shouldBeActive = self.enabled && self.isAutomotive;
     }
+    if (self.screenBlanked) {
+        shouldBeActive = NO;
+    }
     
     if (shouldBeActive) {
         if (!self.isUpdatingMotion) {
@@ -165,9 +215,9 @@
         }
         if (self.overlayWindow) {
             self.overlayWindow.hidden = YES;
-            [self.overlayWindow applyMotionOffset:CGPointZero];
+            [self.overlayWindow resetDotPhase];
         }
-        _filteredOffset = CGPointZero;
+        [self.motionModel reset];
     }
 }
 
@@ -175,14 +225,13 @@
     if (self.isUpdatingMotion) return;
     
     if (self.motionManager.isDeviceMotionAvailable) {
+        [self.motionModel reset];
+        _lastFrameTimestamp = 0;
         [self.motionManager startDeviceMotionUpdatesUsingReferenceFrame:CMAttitudeReferenceFrameXArbitraryZVertical];
         
         if (!self.displayLink) {
             self.displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(onDisplayLinkTick:)];
-            if (@available(iOS 15.0, *)) {
-                CAFrameRateRange range = CAFrameRateRangeMake(60.0, 120.0, 60.0);
-                self.displayLink.preferredFrameRateRange = range;
-            }
+            self.displayLink.preferredFrameRateRange = CAFrameRateRangeMake(60.0, 120.0, 60.0);
             [self.displayLink addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
         }
         self.isUpdatingMotion = YES;
@@ -200,73 +249,56 @@
     self.isUpdatingMotion = NO;
 }
 
+// Orientation of the app on screen. SpringBoard keeps following it even with
+// rotation lock on, unlike UIKit autorotation of our window.
+- (UIInterfaceOrientation)activeAppOrientation {
+    static BOOL hasActiveOrientation;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        hasActiveOrientation = [UIApplication instancesRespondToSelector:@selector(activeInterfaceOrientation)];
+    });
+    if (hasActiveOrientation) {
+        return (UIInterfaceOrientation)[[UIApplication sharedApplication] activeInterfaceOrientation];
+    }
+    UIWindowScene *scene = self.overlayWindow.windowScene;
+    return scene ? scene.interfaceOrientation : UIInterfaceOrientationPortrait;
+}
+
 - (void)onDisplayLinkTick:(CADisplayLink *)link {
+    CFTimeInterval now = link.timestamp;
+    CFTimeInterval frameDt = _lastFrameTimestamp > 0 ? now - _lastFrameTimestamp : 0;
+    _lastFrameTimestamp = now;
+    if (frameDt <= 0 || frameDt > kMaxFrameDt) {
+        // First frame or the link was stalled: do not jump the dots.
+        frameDt = 0;
+    }
+    
+    // Follow the app on screen, then read back the orientation the dots are
+    // really drawn in so motion and drawing always agree.
+    [self.overlayWindow setContentOrientation:[self activeAppOrientation]];
+    UIInterfaceOrientation orientation = [self.overlayWindow dotSpaceOrientation];
+    
+    // The model ignores repeated samples, so ticking faster than CoreMotion is fine.
     CMDeviceMotion *motion = self.motionManager.deviceMotion;
-    if (!motion) return;
+    CGPoint cue = [self.motionModel updateWithMotion:motion orientation:orientation];
     
-    // User acceleration is measured in Gs (1.0 = ~9.81 m/s^2)
-    CMAcceleration userAccel = motion.userAcceleration;
+    if (frameDt <= 0) return;
     
-    // Determine screen orientation to project coordinates accurately
-    UIInterfaceOrientation orientation = UIInterfaceOrientationPortrait;
-    if (@available(iOS 13.0, *)) {
-        UIWindowScene *scene = self.overlayWindow.windowScene;
-        if (scene) {
-            orientation = scene.interfaceOrientation;
-        }
-    }
+    // Apple style: the processed cue is a dot *velocity*; dots scroll and wrap
+    // inside their edge grid instead of being offset and clamped.
+    BOOL isPad = [UIDevice currentDevice].userInterfaceIdiom == UIUserInterfaceIdiomPad;
+    CGFloat speedPerG = isPad ? kDotSpeedPerGPad : kDotSpeedPerGPhone;
+    CGFloat maxSpeed = MAX(1.0, self.maxSpeed);
+    CGFloat vx = MAX(-maxSpeed, MIN(maxSpeed, cue.x * speedPerG));
+    CGFloat vy = MAX(-maxSpeed, MIN(maxSpeed, cue.y * speedPerG));
     
-    CGFloat rawLateralG = 0.0;
-    CGFloat rawLongitudinalG = 0.0;
-    
-    switch (orientation) {
-        case UIInterfaceOrientationLandscapeLeft:
-            rawLateralG = -userAccel.y;
-            rawLongitudinalG = userAccel.x;
-            break;
-        case UIInterfaceOrientationLandscapeRight:
-            rawLateralG = userAccel.y;
-            rawLongitudinalG = -userAccel.x;
-            break;
-        case UIInterfaceOrientationPortraitUpsideDown:
-            rawLateralG = -userAccel.x;
-            rawLongitudinalG = -userAccel.y;
-            break;
-        case UIInterfaceOrientationPortrait:
-        default:
-            rawLateralG = userAccel.x;
-            rawLongitudinalG = userAccel.y;
-            break;
-    }
-    
-    // Invert mapping per Vehicle Motion Cues design:
-    // Vehicle accelerates forward -> visual dots slide toward the bottom (+y)
-    // Vehicle brakes -> visual dots slide toward the top (-y)
-    // Vehicle turns left (centrifugal force pushes right) -> visual dots slide right (+x)
-    // Vehicle turns right (centrifugal force pushes left) -> visual dots slide left (-x)
-    CGFloat targetDx = -rawLateralG * 100.0 * self.sensitivity;
-    CGFloat targetDy = rawLongitudinalG * 100.0 * self.sensitivity;
-    
-    // Deadband filter to prevent micro-jitter during idle stop
-    if (fabs(targetDx) < 1.0) targetDx = 0.0;
-    if (fabs(targetDy) < 1.0) targetDy = 0.0;
-    
-    // Clamp to maximum allowed offset
-    CGFloat maxLimit = self.maxOffset;
-    targetDx = MAX(-maxLimit, MIN(maxLimit, targetDx));
-    targetDy = MAX(-maxLimit, MIN(maxLimit, targetDy));
-    
-    // Discrete Low-Pass Filter (LPF):
-    // filteredValue = alpha * rawValue + (1.0 - alpha) * previousFilteredValue
-    CGFloat alpha = MAX(0.01, MIN(1.0, self.smoothingAlpha));
-    _filteredOffset.x = (alpha * targetDx) + ((1.0 - alpha) * _filteredOffset.x);
-    _filteredOffset.y = (alpha * targetDy) + ((1.0 - alpha) * _filteredOffset.y);
-    
-    // Apply transform directly to overlay window dots
-    [self.overlayWindow applyMotionOffset:_filteredOffset];
+    [self.overlayWindow advanceDotsBy:CGPointMake(vx * frameDt, vy * frameDt) motion:self.motionModel.bandCue interval:frameDt];
 }
 
 - (void)dealloc {
+    if (_screenBlankedToken != NOTIFY_TOKEN_INVALID) {
+        notify_cancel(_screenBlankedToken);
+    }
     [self stopMotionUpdates];
     if (_activityManager) {
         [_activityManager stopActivityUpdates];

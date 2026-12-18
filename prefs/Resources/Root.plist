@@ -55,6 +55,36 @@
             <key>cell</key>
             <string>PSGroupCell</string>
             <key>label</key>
+            <string>Pattern</string>
+            <key>footerText</key>
+            <string>Dynamic: loose dots that drift with the motion (approximation of the iOS 27 particle pattern).</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSSegmentCell</string>
+            <key>default</key>
+            <integer>0</integer>
+            <key>defaults</key>
+            <string>com.dnullptr.depuke</string>
+            <key>key</key>
+            <string>kPattern</string>
+            <key>validTitles</key>
+            <array>
+                <string>Regular</string>
+                <string>Dynamic</string>
+            </array>
+            <key>validValues</key>
+            <array>
+                <integer>0</integer>
+                <integer>1</integer>
+            </array>
+            <key>PostNotification</key>
+            <string>com.dnullptr.depuke/ReloadPrefs</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSGroupCell</string>
+            <key>label</key>
             <string>Color</string>
             <key>footerText</key>
             <string>Color saturation automatically adjusts to keep contrast with the content behind each dot.</string>

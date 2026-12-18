@@ -18,6 +18,8 @@
 // Mirrors iOS 27 Customize Appearance: Larger Dots (plus Small), More Dots and
 // Color. sizeMode: 0 Small, 1 Default, 2 Larger. dotTint: 0 grayscale,
 // 1 red, 2 orange, 3 yellow, 4 green, 5 blue, 6 purple.
+// Pattern: 0 Regular (lattice), 1 Dynamic (particles). Call before configureDots.
+- (void)setPattern:(NSInteger)pattern;
 - (void)configureDotsWithSizeMode:(NSInteger)sizeMode
                         moreDots:(BOOL)moreDots
                            alpha:(CGFloat)alpha

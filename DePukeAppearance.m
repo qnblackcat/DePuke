@@ -12,12 +12,29 @@ static const CGFloat kLargerDotBaseSize = 18.0;
 // group, so the system captures the backdrop once for the whole set.
 static NSString *const kBackdropGroupName = @"backdropMotionCues";
 
+// Regular: fixed size in points, like Apple's grid code (12 x 12 on every device).
 CGFloat DPDotSizeForMode(NSInteger sizeMode) {
     switch (sizeMode) {
         case 0:  return kSmallDotBaseSize;
         case 2:  return kLargerDotBaseSize;
         default: return kDotBaseSize;
     }
+}
+
+// Dynamic: iOS 27 sizes its particles in world units under an orthographic
+// camera, so they follow the screen (RESEARCH.md section 10.2). Worked out in
+// points: about 1.0x on an iPhone 15 Pro (393 pt), 1.09x on a Pro Max, 1.3x on
+// an 11" iPad (820 pt) and 1.6x on a 13" one (1032 pt).
+CGFloat DPDynamicDotSizeForMode(NSInteger sizeMode) {
+    CGSize screen = [UIScreen mainScreen].bounds.size;
+    CGFloat shortSide = MIN(screen.width, screen.height);
+    CGFloat scale;
+    if ([UIDevice currentDevice].userInterfaceIdiom == UIUserInterfaceIdiomPad) {
+        scale = MAX(1.15, MIN(1.65, 1.3 + (shortSide - 820.0) * 0.001415));
+    } else {
+        scale = MAX(1.0, MIN(1.1, shortSide / 393.0));
+    }
+    return DPDotSizeForMode(sizeMode) * scale;
 }
 
 UIColor *DPTintColor(NSInteger tint) {

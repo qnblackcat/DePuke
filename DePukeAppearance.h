@@ -17,6 +17,8 @@ static const CGFloat kDPTintedOpacity    = 0.63;
 // Base dot size in points for the Dot Size setting: 0 Small, 1 Default,
 // 2 Larger. iOS 27 uses 12 pt, or 21 pt with Larger Dots (section 9.3).
 FOUNDATION_EXTERN CGFloat DPDotSizeForMode(NSInteger sizeMode);
+// Same, scaled to the screen like iOS 27's Dynamic particles.
+FOUNDATION_EXTERN CGFloat DPDynamicDotSizeForMode(NSInteger sizeMode);
 
 // Tint values match _AXSMotionCuesTintColor: 0 grayscale (nil), then red,
 // orange, yellow, green, blue, purple.

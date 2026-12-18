@@ -14,6 +14,8 @@
 @property (nonatomic, assign) CGFloat sensitivity;
 // 0 Small (8 pt), 1 Default (12 pt), 2 Larger (16 pt).
 @property (nonatomic, assign) NSInteger dotSizeMode;
+// iOS 27 Pattern: 0 Regular (lattice), 1 Dynamic (particles).
+@property (nonatomic, assign) NSInteger pattern;
 @property (nonatomic, assign) BOOL moreDots;
 @property (nonatomic, assign) CGFloat dotAlpha;
 // iOS 27 Color: 0 grayscale, 1 red, 2 orange, 3 yellow, 4 green, 5 blue, 6 purple.

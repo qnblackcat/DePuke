@@ -1,5 +1,6 @@
 #import "DePukeOverlayWindow.h"
 #import "DePukeGridRenderer.h"
+#import "DePukeDynamicRenderer.h"
 
 #pragma mark - DePukeOverlayViewController Implementation
 
@@ -53,6 +54,7 @@
 @interface DePukeOverlayWindow () {
     // Active pattern. Gets the settings and draws into the canvas.
     id<DePukeRenderer> _renderer;
+    NSInteger _pattern;
     
     // The dots live in a canvas rotated to the orientation of the app on
     // screen. UIKit autorotation of this window stops following the app when
@@ -134,6 +136,14 @@ static UIInterfaceOrientation DPOrientationOfView(UIView *view, UIScreen *screen
 
 - (BOOL)_canAffectStatusBarAppearance {
     return NO;
+}
+
+- (void)setPattern:(NSInteger)pattern {
+    pattern = pattern == 1 ? 1 : 0;
+    if (pattern == _pattern && _renderer) return;
+    _pattern = pattern;
+    [_renderer removeFromCanvas];
+    _renderer = pattern == 1 ? [[DePukeDynamicRenderer alloc] init] : [[DePukeGridRenderer alloc] init];
 }
 
 - (void)configureDotsWithSizeMode:(NSInteger)sizeMode

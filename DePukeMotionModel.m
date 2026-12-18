@@ -109,6 +109,14 @@ static inline double DPShrinkTowardsZero(double v, double amount) {
     return MIN(0.0, v + amount);
 }
 
+// Removes the slow bias from a signal, but only where it shrinks it: the bias
+// can cancel a steady offset while the signal is on, but it must never turn a
+// stopped signal (0) into the opposite value. Otherwise the bias that built up
+// while moving would push the dots the other way for ~8 s after stopping.
+static inline double DPRemoveBias(double v, double bias) {
+    return (v * bias > 0.0) ? DPShrinkTowardsZero(v, fabs(bias)) : v;
+}
+
 // Sustained flag (Apple flagAccelX/Y): on after |v| >= 0.05 for onTime,
 // off after |v| < 0.05 for offTime.
 typedef struct {
@@ -308,8 +316,8 @@ static double DPBandValue(double v, double view, double dt, double *timer) {
     _latBias = DPLowPass(_latBias, _latFiltered, dt, kBiasCutoffHz);
     _longBias = DPLowPass(_longBias, _longFiltered, dt, kBiasCutoffHz);
 
-    double lat = DPClamp(_latFiltered - _latBias, -kAccelClampG, kAccelClampG);
-    double lon = DPClamp(_longFiltered - _longBias, -kAccelClampG, kAccelClampG);
+    double lat = DPClamp(DPRemoveBias(_latFiltered, _latBias), -kAccelClampG, kAccelClampG);
+    double lon = DPClamp(DPRemoveBias(_longFiltered, _longBias), -kAccelClampG, kAccelClampG);
     double yaw = DPClamp(_yawFiltered, -kYawClamp, kYawClamp);
 
     // 4. Phone rotated in the hand reads as a short acceleration: until the

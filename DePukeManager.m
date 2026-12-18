@@ -1,7 +1,6 @@
 #import "DePukeManager.h"
 #import "DePukeMotionModel.h"
 #import "Tweak.h"
-#import "DePukeMotionSimulator.h"
 
 // Dot speed per G of processed cue. Apple: position += 60 * dt * 12 * value
 // (15 instead of 12 on iPad), see RESEARCH.md section 4.
@@ -25,10 +24,6 @@ static const char *const kScreenBlankedNotification = "com.apple.springboard.has
     UIInterfaceOrientation _dotOrientation;
     CGFloat _speedPerG;
     int _screenBlankedToken;
-#if DEPUKE_DEBUG
-    DePukeMotionSimulator *_simulator;
-    CFTimeInterval _lastTriggerCheck;
-#endif
 }
 
 @property (nonatomic, strong, readwrite) DePukeOverlayWindow *overlayWindow;
@@ -286,18 +281,6 @@ static const char *const kScreenBlankedNotification = "com.apple.springboard.has
     
     // The model ignores repeated samples, so ticking faster than CoreMotion is fine.
     CMDeviceMotion *motion = self.motionManager.deviceMotion;
-#if DEPUKE_DEBUG
-    // Debug: `touch /var/mobile/Library/Caches/DePuke.simulate` runs a 40 s
-    // synthetic drive in a loop, removing the file stops it.
-    if (now - _lastTriggerCheck > 0.5) {
-        _lastTriggerCheck = now;
-        BOOL wanted = [[NSFileManager defaultManager] fileExistsAtPath:@"/var/mobile/Library/Caches/DePuke.simulate"];
-        if (!_simulator) _simulator = [[DePukeMotionSimulator alloc] init];
-        if (wanted && !_simulator.active) { [_simulator start]; [self.motionModel reset]; }
-        if (!wanted && _simulator.active) { [_simulator stop]; [self.motionModel reset]; }
-    }
-    if (_simulator.active) motion = [_simulator motionAtTime:now];
-#endif
     CGPoint cue = [self.motionModel updateWithMotion:motion orientation:orientation];
     
     if (frameDt <= 0) return;

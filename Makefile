@@ -8,10 +8,6 @@ TWEAK_NAME = DePuke
 
 DePuke_FILES = $(wildcard *.x) $(wildcard *.m)
 DePuke_CFLAGS = -fobjc-arc -I. -Wall
-# make DEPUKE_DEBUG=1 (or build.sh debug): synthetic drive and log to /var/mobile/Library/Caches/DePuke.log
-ifeq ($(DEPUKE_DEBUG),1)
-DePuke_CFLAGS += -DDEPUKE_DEBUG=1
-endif
 DePuke_FRAMEWORKS = UIKit CoreGraphics CoreMotion QuartzCore CoreLocation
 
 include $(THEOS_MAKE_PATH)/tweak.mk

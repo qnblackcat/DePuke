@@ -311,7 +311,7 @@ Responsiveness sets the input low-pass cutoff (value x 10 Hz): higher reacts fas
             <key>footerAlignment</key>
             <integer>1</integer>
             <key>footerText</key>
-            <string>DePuke v1.0.1
+            <string>DePuke v2.0.0
 Vehicle Motion Cues Backport for Rootless &amp; Roothide iOS 15 - 17</string>
         </dict>
     </array>

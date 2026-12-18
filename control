@@ -1,7 +1,7 @@
 Package: com.dnullptr.depuke
 Name: DePuke
 Depends: mobilesubstrate (>= 0.9.5000), preferenceloader, com.opa334.ccsupport, firmware (>= 15.0), firmware (<< 18.0)
-Version: 1.0.1
+Version: 2.0.0
 Architecture: iphoneos-arm64
 Description: Backport of iOS 18 Vehicle Motion Cues for iOS 15.0 - 17 (Rootless & Roothide).
 Maintainer: dnullptr

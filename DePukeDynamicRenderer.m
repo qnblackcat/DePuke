@@ -14,10 +14,16 @@
 // Not known (emitter shape lives in scene.vfxbin): the exact meaning of the
 // counts, so the slots below are DePuke's own layout.
 
-// Apple eases 0.96...1.0 per frame and fades at 2 per second; DePuke is
-// quicker, because its cue arrives later than Apple's (see advanceBy).
+// Apple eases 0.96...1.0 per frame and fades at 2 per second; DePuke grows
+// quicker, because its cue arrives later than Apple's (see advanceBy). The
+// shrink comes after the life, so a dot keeps its full size for its whole life.
 static const CGFloat kEaseKeepPerFrame   = 0.92;  // at 60 fps
-static const CGFloat kFadeSeconds        = 0.3;
+static const CGFloat kGrowSeconds        = 0.3;
+static const CGFloat kShrinkSeconds      = 1.2;
+// Dots shrink over this much of the screen width before the inner end of the
+// slide strip. The outer end (screen edge) stays short: rest dots sit 6% in.
+static const CGFloat kStripInnerRamp     = 0.13;
+static const CGFloat kStripOuterRamp     = 0.05;
 // Dot velocity (pt/s) per G, as DePukeManager's kDotSpeedPerGPhone.
 static const CGFloat kSpeedPerG          = 720.0;
 static const CGFloat kMinSizeRatio       = 0.8;   // 0.32 / 0.4
@@ -26,8 +32,8 @@ static const CGFloat kMinSizeRatio       = 0.8;   // 0.32 / 0.4
 static const CGFloat kBandPerG           = 2.2;
 static const CGFloat kReturnDelay        = 1.5;   // s at rest before the dots go back to their places
 static const CGFloat kStillIntensity     = 0.05;  // below this the cue counts as rest
-static const CGFloat kSlidePeriodFraction = 0.26;  // x screen width: dots slide along this strip and wrap
-static const CGFloat kSlidePeriodMore     = 0.34;
+static const CGFloat kSlidePeriodFraction = 0.36;  // x screen width: dots slide along this strip and wrap
+static const CGFloat kSlidePeriodMore     = 0.44;
 static const CGFloat kMinVerticalInset   = 20.0;
 static const CGFloat kMaxSpawnDelay      = 0.5;   // s, extra particles wait up to this before a new life
 static const CGFloat kGolden             = 0.6180339887;
@@ -88,8 +94,7 @@ static inline CGFloat DPRand(void) { return (CGFloat)drand48(); }
     CGSize _size;
     CGFloat _topLimit, _bottomLimit;
     CGFloat _scrollY;            // wrapped, fraction of usable height
-    CGPoint _motion;
-    CGPoint _drift;              // sideways slide of all particles, points (y unused)
+    CGFloat _drift;              // sideways slide of all particles, points
     CGFloat _wanderMix;          // 0 when still, 1 when moving: rest particles reappear elsewhere
     CGFloat _stillTime;          // s the cue has been at rest
     CGFloat _intensity;          // 0...1 from the cue
@@ -120,8 +125,6 @@ static inline CGFloat DPRand(void) { return (CGFloat)drand48(); }
 #pragma mark - Layout
 
 - (void)respawnSlot:(DPSlot *)s staggerAge:(BOOL)stagger {
-    s->life = _spec.life * (0.85 + 0.3 * DPRand());
-    s->age = stagger ? DPRand() * s->life : 0.0;
     // Small jitter: a respawn stays close to its old spot, so a dot at rest
     // does not hop over different content (the adaptive color would flip).
     s->jitterY = (DPRand() - 0.5) * 0.12 / MAX(1, _spec.rest);
@@ -137,7 +140,7 @@ static inline CGFloat DPRand(void) { return (CGFloat)drand48(); }
     // random moment before it is born again, so while moving they all come
     // and go unevenly. (At rest nothing ages, the rest particles stay.)
     s->life = _spec.life * (0.6 + 0.8 * DPRand());
-    if (!stagger) s->age = -DPRand() * kMaxSpawnDelay;
+    s->age = stagger ? DPRand() * s->life : -DPRand() * kMaxSpawnDelay;
     // Extra particles also pick a new place along the edge every life.
     if (s->rank >= _spec.rest) s->baseY = DPRand();
 }
@@ -184,8 +187,7 @@ static inline CGFloat DPRand(void) { return (CGFloat)drand48(); }
         }
     }
     for (DePukeDotView *dot in _views) {
-        dot.bounds = CGRectMake(0, 0, _dotSize, _dotSize);
-        [dot layoutIfNeeded];
+        [dot setDotSize:_dotSize];
     }
     [self snapToTargets];
 }
@@ -237,7 +239,6 @@ static inline CGFloat DPRand(void) { return (CGFloat)drand48(); }
     CGPoint velocityG = CGPointMake(delta.x / dt / kSpeedPerG, delta.y / dt / kSpeedPerG);
     motion.x = fabs(velocityG.x) > fabs(motion.x) ? velocityG.x : motion.x;
     motion.y = fabs(velocityG.y) > fabs(motion.y) ? velocityG.y : motion.y;
-    _motion = motion;
     CGFloat usable = MAX(1.0, _bottomLimit - _topLimit);
     _scrollY = fmod(_scrollY + delta.y / usable, 1.0);
     CGFloat maxBand = _moreDots ? 0.25 : 0.15;
@@ -250,7 +251,8 @@ static inline CGFloat DPRand(void) { return (CGFloat)drand48(); }
     // Apple's per-frame ease, converted to the frame time.
     CGFloat ease = 1.0 - pow(kEaseKeepPerFrame, dt * 60.0);
     NSInteger active = _spec.rest + (NSInteger)lround((_spec.pool - _spec.rest) * _intensity);
-    CGFloat rate = 1.0 / kFadeSeconds;
+    CGFloat growRate = 1.0 / kGrowSeconds;
+    CGFloat shrinkRate = 1.0 / kShrinkSeconds;
     BOOL still = _intensity < kStillIntensity;
     _stillTime = still ? _stillTime + dt : 0.0;
     // The dots hold where they are for a moment before they go back.
@@ -264,13 +266,11 @@ static inline CGFloat DPRand(void) { return (CGFloat)drand48(); }
     // the strip has shrunk to nothing, one entering it grows), so a long curve
     // keeps them moving instead of stopping at a limit.
     CGFloat period = _size.width * (_moreDots ? kSlidePeriodMore : kSlidePeriodFraction);
-    _drift.x += delta.x;
-    _drift.x = fmod(_drift.x, period);
-    if (_drift.x > period * 0.5) _drift.x -= period;
-    if (_drift.x < -period * 0.5) _drift.x += period;
-    _drift.y = 0;
-    if (returning) _drift.x *= pow(0.94, dt * 60.0);
+    _drift = fmod(_drift + delta.x, period);
+    if (_drift > period * 0.5) _drift -= period;
+    if (_drift < -period * 0.5) _drift += period;
     if (returning) {
+        _drift *= pow(0.94, dt * 60.0);
         // Back to the default rows: unwind the accumulated scroll.
         CGFloat offset = _scrollY > 0.5 ? _scrollY - 1.0 : _scrollY;
         offset *= pow(0.94, dt * 60.0);
@@ -288,15 +288,17 @@ static inline CGFloat DPRand(void) { return (CGFloat)drand48(); }
             // and would keep changing color.
             if (!still) {
                 s->age += dt;
-                if (s->age >= s->life) {
+                if (s->age >= s->life + kShrinkSeconds) {
                     [self respawnSlot:s staggerAge:NO];
                     s->position = [self targetForSlot:s]; // invisible at this point
                 }
-                envelope = MIN(1.0, MIN(s->age, s->life - s->age) * rate);
+                envelope = s->age < s->life
+                    ? MIN(1.0, s->age * growRate)
+                    : 1.0 - (s->age - s->life) * shrinkRate;
             }
-            s->alpha = MIN(MAX(envelope, 0.0), s->alpha + dt * rate);
+            s->alpha = MIN(MAX(envelope, 0.0), s->alpha + dt * growRate);
         } else {
-            s->alpha = MAX(0.0, s->alpha - dt * rate);
+            s->alpha = MAX(0.0, s->alpha - dt * shrinkRate);
             if (s->alpha <= 0.0) s->age = 0.0;   // fades in again when called back
         }
 
@@ -315,8 +317,7 @@ static inline CGFloat DPRand(void) { return (CGFloat)drand48(); }
     for (NSInteger i = 0; i < _slotCount; i++) {
         DPSlot *s = &_slots[i];
         DePukeDotView *dot = _views[i];
-        if (s->alpha < 0.01) { dot.hidden = YES; continue; }
-        dot.hidden = NO;
+        if (s->alpha < 0.01) { [dot hideDot]; continue; }
         // Drift follows the cue directly (same direction the Regular dots
         // slide). It is added after the easing: easing it as well would put a
         // second lag on top of the cue's own 1.5 Hz filter.
@@ -324,12 +325,12 @@ static inline CGFloat DPRand(void) { return (CGFloat)drand48(); }
         CGFloat period = width * (_moreDots ? kSlidePeriodMore : kSlidePeriodFraction);
         CGFloat fromEdge = s->right ? width - s->position.x : s->position.x;
         // Dots on both edges move the same way on screen.
-        fromEdge = fmod(fromEdge + (s->right ? -_drift.x : _drift.x), period);
+        fromEdge = fmod(fromEdge + (s->right ? -_drift : _drift), period);
         if (fromEdge < 0) fromEdge += period;
-        dot.center = CGPointMake(s->right ? width - fromEdge : fromEdge, s->position.y);
+        CGPoint center = CGPointMake(s->right ? width - fromEdge : fromEdge, s->position.y);
         // Shrink away towards both ends of the strip.
-        CGFloat inEnd = MIN(1.0, fromEdge / (width * 0.05));
-        CGFloat outEnd = MIN(1.0, (period - fromEdge) / (width * 0.08));
+        CGFloat inEnd = MIN(1.0, fromEdge / (width * kStripOuterRamp));
+        CGFloat outEnd = MIN(1.0, (period - fromEdge) / (width * kStripInnerRamp));
         CGFloat strip = MIN(inEnd, outEnd);
         strip = strip * strip * (3.0 - 2.0 * strip);
         // Extra particles shrink the further in they are, like the lattice ramp.
@@ -341,17 +342,15 @@ static inline CGFloat DPRand(void) { return (CGFloat)drand48(); }
         // Like Regular, a dot grows from nothing and shrinks away instead of
         // fading: a half transparent adaptive dot also changes color.
         CGFloat grow = s->alpha * s->alpha * (3.0 - 2.0 * s->alpha);   // smoothstep
-        if (grow * strip < 0.03) { dot.hidden = YES; continue; }
+        if (grow * strip < 0.03) { [dot hideDot]; continue; }
         scale *= grow * strip;
-        dot.transform = CGAffineTransformMakeScale(scale, scale);
-        dot.alpha = alpha;
+        [dot showAtCenter:center scale:scale alpha:alpha];
     }
 }
 
 - (void)reset {
-    _motion = CGPointZero;
     _intensity = 0;
-    _drift = CGPointZero;
+    _drift = 0;
     _wanderMix = 0;
     _stillTime = 0;
     _scrollY = 0;

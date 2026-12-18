@@ -57,7 +57,7 @@
             <key>label</key>
             <string>Pattern</string>
             <key>footerText</key>
-            <string>Dynamic: loose dots that drift with the motion (approximation of the iOS 27 particle pattern).</string>
+            <string>Dynamic (Experimental): loose dots that drift with the motion (approximation of the iOS 27 particle pattern).</string>
         </dict>
         <dict>
             <key>cell</key>

@@ -49,7 +49,6 @@ static inline void DePukeResetPreferences(void) {
 static NSString * const kDePukeEnabledKey      = @"kEnabled";
 static NSString * const kDePukeSensitivityKey  = @"kSensitivity";
 static NSString * const kDePukeDotSizeModeKey  = @"kDotSizeMode"; // 0 Small, 1 Default, 2 Larger
-static NSString * const kDePukeLargerDotsKey   = @"kLargerDots";   // old switch, read once for migration
 static NSString * const kDePukePatternKey      = @"kPattern";    // 0 Regular, 1 Dynamic
 static NSString * const kDePukeMoreDotsKey     = @"kMoreDots";
 static NSString * const kDePukeDotTintKey      = @"kDotTint";

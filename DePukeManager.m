@@ -8,6 +8,10 @@
 static const CGFloat kDotSpeedPerGPhone = 60.0 * 12.0;
 static const CGFloat kDotSpeedPerGPad   = 60.0 * 15.0;
 static const CFTimeInterval kMaxFrameDt = 0.1;
+// How often the app orientation is read back. A rotation is picked up within
+// this time; reading it every frame costs a SpringBoard call and two
+// coordinate conversions for nothing.
+static const CFTimeInterval kOrientationCheckInterval = 0.25;
 // Posted by SpringBoard when the display turns off / on (state 1 / 0).
 static const char *const kScreenBlankedNotification = "com.apple.springboard.hasBlankedScreen";
 
@@ -17,6 +21,9 @@ static const char *const kScreenBlankedNotification = "com.apple.springboard.has
 
 @interface DePukeManager () {
     CFTimeInterval _lastFrameTimestamp;
+    CFTimeInterval _lastOrientationCheck;
+    UIInterfaceOrientation _dotOrientation;
+    CGFloat _speedPerG;
     int _screenBlankedToken;
 #if DEPUKE_DEBUG
     DePukeMotionSimulator *_simulator;
@@ -61,10 +68,13 @@ static const char *const kScreenBlankedNotification = "com.apple.springboard.has
         _autoDetect = NO;
         _isAutomotive = NO;
         _lastFrameTimestamp = 0;
+        _speedPerG = [UIDevice currentDevice].userInterfaceIdiom == UIUserInterfaceIdiomPad
+            ? kDotSpeedPerGPad : kDotSpeedPerGPhone;
         
         _motionManager = [[CMMotionManager alloc] init];
-        // Apple processes samples down to dt = 8 ms; 100 Hz keeps us close.
-        _motionManager.deviceMotionUpdateInterval = 1.0 / 100.0;
+        // The display link runs at 60 Hz and the model reads one sample per
+        // frame, so a faster rate would only produce samples nobody reads.
+        _motionManager.deviceMotionUpdateInterval = 1.0 / 60.0;
         
         _motionModel = [[DePukeMotionModel alloc] init];
         [self applyModelSettings];
@@ -81,7 +91,7 @@ static const char *const kScreenBlankedNotification = "com.apple.springboard.has
     return self;
 }
 
-// Battery: CoreMotion at 100 Hz and the display link stop while the display
+// Battery: CoreMotion and the display link stop while the display
 // is off, and start again (from rest) when it comes back on.
 - (void)observeScreenBlanking {
     _screenBlankedToken = NOTIFY_TOKEN_INVALID;
@@ -152,13 +162,8 @@ static const char *const kScreenBlankedNotification = "com.apple.springboard.has
     id sensVal = prefs[kDePukeSensitivityKey];
     self.sensitivity = sensVal ? [sensVal doubleValue] : 1.0;
     
-    // kDotSizeMode replaced the Larger Dots switch; fall back to it if set.
     id sizeModeVal = prefs[kDePukeDotSizeModeKey];
-    if (sizeModeVal) {
-        self.dotSizeMode = MAX(0, MIN(2, [sizeModeVal integerValue]));
-    } else {
-        self.dotSizeMode = [prefs[kDePukeLargerDotsKey] boolValue] ? 2 : 1;
-    }
+    self.dotSizeMode = sizeModeVal ? MAX(0, MIN(2, [sizeModeVal integerValue])) : 1;
     self.moreDots = [prefs[kDePukeMoreDotsKey] boolValue];
     self.pattern = [prefs[kDePukePatternKey] integerValue] == 1 ? 1 : 0;
     
@@ -177,18 +182,14 @@ static const char *const kScreenBlankedNotification = "com.apple.springboard.has
     id maxSpeedVal = prefs[kDePukeMaxSpeedKey];
     self.maxSpeed = maxSpeedVal ? [maxSpeedVal doubleValue] : 300.0;
     
-    if (self.overlayWindow) {
-        [self applyAppearance];
-    }
-    
+    [self applyAppearance];
     [self applyModelSettings];
     [self updateOverlayVisibility];
     [self configureActivityTracking];
 }
 
 - (void)applyModelSettings {
-    // kSmoothing keeps its old direction: higher value = more responsive.
-    // 0.02 .. 0.50 maps to a 0.2 .. 5 Hz input cutoff (default 0.4 -> 4 Hz, as iOS 18).
+    // Higher kSmoothing = more responsive: 0.02 .. 0.50 maps to a 0.2 .. 5 Hz input cutoff (default 0.4 -> 4 Hz, as iOS 18).
     CGFloat smoothing = MAX(0.02, MIN(0.5, self.smoothingAlpha));
     self.motionModel.inputCutoffHz = smoothing * 10.0;
     self.motionModel.sensitivity = self.sensitivity;
@@ -220,20 +221,12 @@ static const char *const kScreenBlankedNotification = "com.apple.springboard.has
     }
     
     if (shouldBeActive) {
-        if (!self.isUpdatingMotion) {
-            [self startMotionUpdates];
-        }
-        if (self.overlayWindow) {
-            self.overlayWindow.hidden = NO;
-        }
+        [self startMotionUpdates];
+        self.overlayWindow.hidden = NO;
     } else {
-        if (self.isUpdatingMotion) {
-            [self stopMotionUpdates];
-        }
-        if (self.overlayWindow) {
-            self.overlayWindow.hidden = YES;
-            [self.overlayWindow resetDotPhase];
-        }
+        [self stopMotionUpdates];
+        self.overlayWindow.hidden = YES;
+        [self.overlayWindow resetDotPhase];
         [self.motionModel reset];
     }
 }
@@ -244,11 +237,12 @@ static const char *const kScreenBlankedNotification = "com.apple.springboard.has
     if (self.motionManager.isDeviceMotionAvailable) {
         [self.motionModel reset];
         _lastFrameTimestamp = 0;
+        _lastOrientationCheck = 0;
         [self.motionManager startDeviceMotionUpdatesUsingReferenceFrame:CMAttitudeReferenceFrameXArbitraryZVertical];
         
         if (!self.displayLink) {
             self.displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(onDisplayLinkTick:)];
-            self.displayLink.preferredFrameRateRange = CAFrameRateRangeMake(60.0, 120.0, 60.0);
+            self.displayLink.preferredFrameRateRange = CAFrameRateRangeMake(60.0, 60.0, 60.0);
             [self.displayLink addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
         }
         self.isUpdatingMotion = YES;
@@ -269,16 +263,7 @@ static const char *const kScreenBlankedNotification = "com.apple.springboard.has
 // Orientation of the app on screen. SpringBoard keeps following it even with
 // rotation lock on, unlike UIKit autorotation of our window.
 - (UIInterfaceOrientation)activeAppOrientation {
-    static BOOL hasActiveOrientation;
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        hasActiveOrientation = [UIApplication instancesRespondToSelector:@selector(activeInterfaceOrientation)];
-    });
-    if (hasActiveOrientation) {
-        return (UIInterfaceOrientation)[[UIApplication sharedApplication] activeInterfaceOrientation];
-    }
-    UIWindowScene *scene = self.overlayWindow.windowScene;
-    return scene ? scene.interfaceOrientation : UIInterfaceOrientationPortrait;
+    return (UIInterfaceOrientation)[[UIApplication sharedApplication] activeInterfaceOrientation];
 }
 
 - (void)onDisplayLinkTick:(CADisplayLink *)link {
@@ -292,8 +277,12 @@ static const char *const kScreenBlankedNotification = "com.apple.springboard.has
     
     // Follow the app on screen, then read back the orientation the dots are
     // really drawn in so motion and drawing always agree.
-    [self.overlayWindow setContentOrientation:[self activeAppOrientation]];
-    UIInterfaceOrientation orientation = [self.overlayWindow dotSpaceOrientation];
+    if (_lastOrientationCheck <= 0 || now - _lastOrientationCheck >= kOrientationCheckInterval) {
+        _lastOrientationCheck = now;
+        [self.overlayWindow setContentOrientation:[self activeAppOrientation]];
+        _dotOrientation = [self.overlayWindow dotSpaceOrientation];
+    }
+    UIInterfaceOrientation orientation = _dotOrientation;
     
     // The model ignores repeated samples, so ticking faster than CoreMotion is fine.
     CMDeviceMotion *motion = self.motionManager.deviceMotion;
@@ -315,11 +304,9 @@ static const char *const kScreenBlankedNotification = "com.apple.springboard.has
     
     // Apple style: the processed cue is a dot *velocity*; dots scroll and wrap
     // inside their edge grid instead of being offset and clamped.
-    BOOL isPad = [UIDevice currentDevice].userInterfaceIdiom == UIUserInterfaceIdiomPad;
-    CGFloat speedPerG = isPad ? kDotSpeedPerGPad : kDotSpeedPerGPhone;
     CGFloat maxSpeed = MAX(1.0, self.maxSpeed);
-    CGFloat vx = MAX(-maxSpeed, MIN(maxSpeed, cue.x * speedPerG));
-    CGFloat vy = MAX(-maxSpeed, MIN(maxSpeed, cue.y * speedPerG));
+    CGFloat vx = MAX(-maxSpeed, MIN(maxSpeed, cue.x * _speedPerG));
+    CGFloat vy = MAX(-maxSpeed, MIN(maxSpeed, cue.y * _speedPerG));
     
     [self.overlayWindow advanceDotsBy:CGPointMake(vx * frameDt, vy * frameDt) motion:self.motionModel.bandCue interval:frameDt];
 }

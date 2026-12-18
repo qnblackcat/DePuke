@@ -28,8 +28,6 @@
 
 - (void)setupOverlay;
 - (void)loadPreferences;
-- (void)startMotionUpdates;
-- (void)stopMotionUpdates;
 - (void)updateOverlayVisibility;
 
 @end

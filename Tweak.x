@@ -11,8 +11,6 @@ static void ReloadPreferencesNotificationCallback(CFNotificationCenterRef center
 
 - (void)applicationDidFinishLaunching:(id)application {
     %orig;
-    
-    // Initialize DePuke on SpringBoard launch
     dispatch_async(dispatch_get_main_queue(), ^{
         [[DePukeManager sharedInstance] setupOverlay];
         [[DePukeManager sharedInstance] loadPreferences];
@@ -23,15 +21,12 @@ static void ReloadPreferencesNotificationCallback(CFNotificationCenterRef center
 
 %ctor {
     %init;
-    @autoreleasepool {
-        // Register Darwin notification listener for live preference reloading without respring
-        CFNotificationCenterAddObserver(
-            CFNotificationCenterGetDarwinNotifyCenter(),
-            NULL,
-            ReloadPreferencesNotificationCallback,
-            CFSTR(DEPUKE_RELOAD_NOTIFICATION),
-            NULL,
-            CFNotificationSuspensionBehaviorDeliverImmediately
-        );
-    }
+    CFNotificationCenterAddObserver(
+        CFNotificationCenterGetDarwinNotifyCenter(),
+        NULL,
+        ReloadPreferencesNotificationCallback,
+        CFSTR(DEPUKE_RELOAD_NOTIFICATION),
+        NULL,
+        CFNotificationSuspensionBehaviorDeliverImmediately
+    );
 }

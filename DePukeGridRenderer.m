@@ -209,9 +209,7 @@ static CGFloat DPBandGrowth(CGFloat lateral, BOOL leftHalf, CGFloat visibleState
         for (NSInteger column = 1; column <= spec.columns; column++) {
             DePukeDotView *dot = _dotViews[index++];
             dot.latticePoint = CGPointMake(rowStart + column * columnSpacing, y);
-            dot.transform = CGAffineTransformIdentity;
-            dot.bounds = CGRectMake(0, 0, _dotSize, _dotSize);
-            [dot layoutIfNeeded];
+            [dot setDotSize:_dotSize];
         }
     }
 
@@ -332,13 +330,10 @@ static CGFloat DPBandGrowth(CGFloat lateral, BOOL leftHalf, CGFloat visibleState
         dot.currentScale = current;
 
         if (current < kScaleHiddenBelow) {
-            dot.hidden = YES;
+            [dot hideDot];
             continue;
         }
-        dot.hidden = NO;
-        dot.center = CGPointMake(x, y);
-        dot.transform = CGAffineTransformMakeScale(current, current);
-        dot.alpha = alpha;
+        [dot showAtCenter:CGPointMake(x, y) scale:current alpha:alpha];
     }
 }
 

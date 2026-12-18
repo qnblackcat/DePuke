@@ -20,7 +20,7 @@ static void CCReloadPreferencesNotificationCallback(CFNotificationCenterRef cent
 - (instancetype)init {
     self = [super init];
     if (self) {
-        // Register observer to keep CC tile state synchronized if changed via Settings
+        // Keep the tile in sync when Settings changes kEnabled.
         CFNotificationCenterAddObserver(
             CFNotificationCenterGetDarwinNotifyCenter(),
             (__bridge const void *)(self),
@@ -58,7 +58,6 @@ static void CCReloadPreferencesNotificationCallback(CFNotificationCenterRef cent
 - (void)setSelected:(BOOL)selected {
     DePukeSetPreference(kDePukeEnabledKey, @(selected));
 
-    // Post Darwin notification to update SpringBoard overlay live
     CFNotificationCenterPostNotification(
         CFNotificationCenterGetDarwinNotifyCenter(),
         CFSTR(DEPUKE_RELOAD_NOTIFICATION),

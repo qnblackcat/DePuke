@@ -82,7 +82,6 @@ extern char **environ;
     if (self) {
         self.backgroundColor = [UIColor clearColor];
         
-        // Logo ImageView
         _headerLogoView = [[UIImageView alloc] initWithFrame:CGRectMake(0, 0, 64.0, 64.0)];
         _headerLogoView.contentMode = UIViewContentModeScaleAspectFit;
         _headerLogoView.layer.cornerRadius = 14.0;
@@ -100,7 +99,6 @@ extern char **environ;
         _headerLogoView.image = logoImg;
         [self addSubview:_headerLogoView];
         
-        // Title Label
         _headerTitleLabel = [[UILabel alloc] init];
         _headerTitleLabel.text = @"DePuke";
         _headerTitleLabel.textAlignment = NSTextAlignmentCenter;
@@ -108,7 +106,6 @@ extern char **environ;
         _headerTitleLabel.textColor = [UIColor labelColor];
         [self addSubview:_headerTitleLabel];
         
-        // Subtitle Label
         _headerSubtitleLabel = [[UILabel alloc] init];
         _headerSubtitleLabel.text = @"Vehicle Motion Cues Backport";
         _headerSubtitleLabel.textAlignment = NSTextAlignmentCenter;
@@ -116,7 +113,7 @@ extern char **environ;
         _headerSubtitleLabel.textColor = [UIColor secondaryLabelColor];
         [self addSubview:_headerSubtitleLabel];
         
-        // Animated Cue Dot Indicator preview
+        // Row of dots under the subtitle (static).
         _headerDotsRow = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 80.0, 8.0)];
         for (int i = 0; i < 5; i++) {
             UIView *miniDot = [[UIView alloc] initWithFrame:CGRectMake(i * 18, 1, 6, 6)];

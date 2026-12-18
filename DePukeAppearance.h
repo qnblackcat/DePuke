@@ -31,9 +31,8 @@ FOUNDATION_EXTERN UIColor *DPTintColorWithSaturationScale(UIColor *color, CGFloa
 // 0.63 tinted; the setting scales both).
 FOUNDATION_EXTERN CGFloat DPEffectiveDotAlpha(CGFloat alpha, NSInteger tint);
 
-// iOS 27 backdrop filter chain for a tint, nil when CAFilter is missing.
+// iOS 27 backdrop filter chain for a tint.
 FOUNDATION_EXTERN NSArray *DPBackdropFiltersForTint(NSInteger tint);
 
-// A grayscale adaptive backdrop layer in the shared group, nil when
-// CABackdropLayer or its filters are missing.
+// A grayscale adaptive backdrop layer in the shared group.
 FOUNDATION_EXTERN CABackdropLayer *DPNewAdaptiveBackdropLayer(void);
